@@ -21,17 +21,18 @@ def _gonder(cmd):
         t0=time.time()
         while time.time()-t0<4:
             try:
-                _SOK.settimeout(0.5)
                 d=_SOK.recv(1024)
                 if d:
                     buf+=d
                     if b'>' in buf:break
             except socket.timeout:
                 if buf:break
-            except OSError:
+            except OSError as e:
+                print(f'  [OBD] recv hata: {e}')
                 return None
         return buf.decode('ascii','ignore').strip()
-    except OSError:
+    except OSError as e:
+        print(f'  [OBD] send hata: {e}')
         return None
 
 def _pid_oku(pid):
@@ -60,6 +61,7 @@ def baglan():
         s=socket.socket(socket.AF_BLUETOOTH,socket.SOCK_STREAM,socket.BTPROTO_RFCOMM)
         s.settimeout(10)
         s.connect((_MAC,_KANAL))
+        s.settimeout(4)  # recv/send timeout - bir kere ayarla
         _SOK=s
         print('  [OBD] Socket baglandi')
         time.sleep(0.5)
@@ -158,7 +160,7 @@ def _dongu():
             if not _SOK:
                 if baglan():
                     _hata=0
-                    time.sleep(3)
+                    time.sleep(0.5)
                 else:
                     _hata+=1
                     bekle=min(30*_hata,120)
@@ -167,7 +169,7 @@ def _dongu():
             else:
                 if guncelle():
                     _hata=0
-                    time.sleep(3)
+                    time.sleep(0.5)
                 else:
                     _hata+=1
                     bekle=min(30*_hata,120)
