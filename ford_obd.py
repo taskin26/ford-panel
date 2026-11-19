@@ -74,7 +74,15 @@ def baglan():
             print('  [OBD] ATZ gonderildi (tek sefer)')
         _gonder('ATE0')
         time.sleep(0.3)
-        _gonder('ATSP0')
+        _gonder('ATL0')
+        time.sleep(0.3)
+        _gonder('ATS0')
+        time.sleep(0.3)
+        _gonder('ATH0')
+        time.sleep(0.3)
+        _gonder('ATAT2')
+        time.sleep(0.3)
+        _gonder('ATSP6')
         time.sleep(0.5)
         test=_pid_oku('010C')
         if test is None:
@@ -94,48 +102,63 @@ def baglan():
         _sok_kapat()
         return False
 
+def _pid_guvenli(pid):
+    """PID oku, hata gelirse 1 kez tekrar dene"""
+    d=_pid_oku(pid)
+    if d is None:
+        time.sleep(0.5)
+        d=_pid_oku(pid)
+    return d
+
 def guncelle():
     if not _SOK:
         with _KILIT:_VERI['bagli']=False
         return False
     basarili=0
-    d=_pid_oku('010C')
+    d=_pid_guvenli('010C')
     if d is None:
         with _KILIT:_VERI['bagli']=False
         _sok_kapat()
-        print('  [OBD] Socket koptu')
+        print('  [OBD] Socket koptu (RPM)')
         return False
     if len(d)>=3:
         with _KILIT:_VERI['rpm']=round((d[1]*256+d[2])/4)
         basarili+=1
-    d=_pid_oku('010D')
+    d=_pid_guvenli('010D')
     if d is None:
         with _KILIT:_VERI['bagli']=False
         _sok_kapat()
+        print('  [OBD] Socket koptu (HIZ)')
         return False
     if len(d)>=2:
         with _KILIT:_VERI['hiz']=d[1]
         basarili+=1
-    d=_pid_oku('0105')
+    d=_pid_guvenli('0105')
     if d is None:
         with _KILIT:_VERI['bagli']=False
         _sok_kapat()
+        print('  [OBD] Socket koptu (SICAKLIK)')
         return False
     if len(d)>=2:
         with _KILIT:_VERI['sicaklik']=d[1]-40
         basarili+=1
-    d=_pid_oku('0104')
+    d=_pid_guvenli('0104')
     if d is None:
         with _KILIT:_VERI['bagli']=False
         _sok_kapat()
+        print('  [OBD] Socket koptu (MOTOR_YUK)')
         return False
     if len(d)>=2:
         with _KILIT:_VERI['motor_yuk']=round(d[1]*100/255)
         basarili+=1
     r=_gonder('ATRV')
     if r is None:
+        time.sleep(0.5)
+        r=_gonder('ATRV')
+    if r is None:
         with _KILIT:_VERI['bagli']=False
         _sok_kapat()
+        print('  [OBD] Socket koptu (VOLTAJ)')
         return False
     if r:
         try:
