@@ -82,7 +82,7 @@ def baglan():
         time.sleep(0.3)
         _gonder('ATAT2')
         time.sleep(0.3)
-        _gonder('ATSP6')
+        _gonder('ATSP0')
         time.sleep(0.5)
         test=_pid_oku('010C')
         if test is None:
