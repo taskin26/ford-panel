@@ -933,7 +933,7 @@ input[type=range].sldr::-webkit-slider-thumb{-webkit-appearance:none;width:17px;
       </div>
       <div class="speedo-foot">
         <span class="speedo-num" id="speedNum">0</span>
-        <span class="speedo-unit">km/s</span>
+        <span class="speedo-unit" id="speedUnit">km/s</span>
         <div class="speedo-aux-row">
           <div class="saux"><div class="saux-v" id="icTemp">—</div><div class="saux-l">İç Sıcaklık</div></div>
           <div class="saux"><div class="saux-v" id="disTemp">—</div><div class="saux-l">Dış Sıcaklık</div></div>
@@ -5905,5 +5905,29 @@ async function rehYeniTelEkle(){
   }catch(e){s.textContent='❌ Bağlantı hatası';s.style.color='#f44';}
 }
 
+</script>
+<script>
+/* === OBD-II Canli Veri === */
+var _obdVeri={bagli:false,rpm:0,hiz:0,sicaklik:0,yakit:0,motor_yuk:0,voltaj:0};
+function obdGuncelle(){
+  fetch('/api/obd').then(function(r){return r.json();}).then(function(d){
+    _obdVeri=d;
+    if(d.bagli&&d.rpm>0){
+      var el=document.getElementById('speedNum');
+      var lbl=document.getElementById('speedUnit');
+      if(el){
+        if(d.hiz>0){
+          el.textContent=Math.round(d.hiz);
+          if(lbl)lbl.textContent='KM/H';
+        }else{
+          el.textContent=Math.round(d.rpm);
+          if(lbl)lbl.textContent='RPM';
+        }
+      }
+    }
+  }).catch(function(){});
+}
+setInterval(obdGuncelle,3000);
+setTimeout(obdGuncelle,2000);
 </script>
 </body></html>
