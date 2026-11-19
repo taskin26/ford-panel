@@ -2490,7 +2490,9 @@ function yaz(id, deger){
 }
 
 /* ---- olcek: hiz varsa hiz, yoksa aku voltaji ---- */
+/* OBD aktifken (window._obdAktif=true) bu fonksiyon speedNum'a dokunmaz */
 function gostergeyiCiz(d){
+  if(window._obdAktif) return;
   const t = document.getElementById('gaugeTitle');
   const u = document.querySelector('.speedo-unit');
   if(d.hiz !== undefined && d.hiz !== null){
@@ -5908,24 +5910,45 @@ async function rehYeniTelEkle(){
 </script>
 <script>
 /* === OBD-II Canli Veri === */
+window._obdAktif=false;
 var _obdVeri={bagli:false,rpm:0,hiz:0,sicaklik:0,yakit:0,motor_yuk:0,voltaj:0};
 function obdGuncelle(){
   fetch('/api/obd').then(function(r){return r.json();}).then(function(d){
     _obdVeri=d;
     if(d.bagli&&d.rpm>0){
+      window._obdAktif=true;
       var el=document.getElementById('speedNum');
       var lbl=document.getElementById('speedUnit');
+      var t=document.getElementById('gaugeTitle');
       if(el){
-        if(d.hiz>0){
-          el.textContent=Math.round(d.hiz);
-          if(lbl)lbl.textContent='KM/H';
-        }else{
-          el.textContent=Math.round(d.rpm);
-          if(lbl)lbl.textContent='RPM';
-        }
+        /* Ana gosterge: hiz (km/h) */
+        el.textContent=Math.round(d.hiz);
+        if(lbl)lbl.textContent='KM/H';
+        if(t)t.textContent='Hız';
+        /* Ibre: 0-220 km/h araligini 0-180 dereceye oturt */
+        var oran=Math.min(d.hiz/220,1);
+        if(typeof updateSpeedo==='function')updateSpeedo(oran*180,'#00cc66');
       }
+      /* RPM bilgisini aux satira yaz */
+      var rpmEl=document.getElementById('obdRpmAux');
+      if(!rpmEl){
+        var auxRow=document.querySelector('.speedo-aux-row');
+        if(auxRow){
+          var div=document.createElement('div');
+          div.className='saux';
+          div.innerHTML='<div class="saux-v" id="obdRpmAux" style="color:#00cc66">'+Math.round(d.rpm)+'</div><div class="saux-l">RPM</div>';
+          auxRow.appendChild(div);
+        }
+      }else{
+        rpmEl.textContent=Math.round(d.rpm);
+      }
+    }else{
+      window._obdAktif=false;
+      /* OBD kapali - RPM kutusunu temizle */
+      var rpmEl=document.getElementById('obdRpmAux');
+      if(rpmEl&&rpmEl.parentNode)rpmEl.parentNode.remove();
     }
-  }).catch(function(){});
+  }).catch(function(){window._obdAktif=false;});
 }
 setInterval(obdGuncelle,3000);
 setTimeout(obdGuncelle,2000);
