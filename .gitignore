@@ -1,3 +1,4 @@
 
 # patcher yedekleri
 *.YEDEK-*
+.gradle/
