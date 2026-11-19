@@ -2,3 +2,4 @@
 # patcher yedekleri
 *.YEDEK-*
 .gradle/
+__pycache__/
