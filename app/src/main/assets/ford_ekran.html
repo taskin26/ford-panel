@@ -1070,8 +1070,69 @@ input[type=range].sldr::-webkit-slider-thumb{-webkit-appearance:none;width:17px;
     <div class="dock-btn" id="dock-telefon" onclick="telefonAc()">
       <span class="db-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M6.6 3.4H9l1.4 4.2-2 1.4a12 12 0 0 0 4.9 4.9l1.4-2 4.2 1.4V21a1.4 1.4 0 0 1-1.5 1.4C10.3 21.8 2.2 13.7 2.2 5A1.4 1.4 0 0 1 3.6 3.4z" stroke-linejoin="round"/></svg></span><span class="db-lbl">Telefon</span>
     </div>
+    <div class="dock-btn" id="dock-obd" onclick="openOverlay('obd')">
+      <span class="db-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 1 0 10 10" stroke-linejoin="round"/><path d="M12 12l6-6" stroke-linecap="round"/><circle cx="12" cy="12" r="2"/><path d="M19 2v5h5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="db-lbl">OBD</span>
+    </div>
     <div class="dock-btn" id="dock-settings" onclick="openOverlay('settings')">
       <span class="db-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.2 14.6a1.6 1.6 0 0 0 .3 1.8l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1h-.2a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5v-.2a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1h.2a1.9 1.9 0 1 1 0 3.8h-.1a1.6 1.6 0 0 0-1.5 1z" stroke-linejoin="round"/></svg></span><span class="db-lbl">Ayarlar</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══ OBD OVERLAY ══ -->
+<div class="app-overlay" id="overlay-obd">
+  <div class="overlay-bar">
+    <span class="overlay-title">🚗 OBD-II Araç Verileri</span>
+    <span class="overlay-close" onclick="closeOverlay('obd')">✕</span>
+  </div>
+  <div class="overlay-body" style="padding:12px;overflow-y:auto">
+    <div id="obdDurumBant" style="text-align:center;padding:8px;margin-bottom:10px;border-radius:8px;background:var(--surf2);border:1px solid var(--border)">
+      <span id="obdDurumYazi" style="color:#fa0">Bağlantı kontrol ediliyor...</span>
+    </div>
+    <!-- Gostergeler -->
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <div style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center">
+        <div style="font-size:11px;color:#a8bccd;text-transform:uppercase;letter-spacing:.08em">Hız</div>
+        <div id="obdPgHiz" style="font-family:'Share Tech Mono',monospace;font-size:36px;color:#00cc66;line-height:1.2">0</div>
+        <div style="font-size:11px;color:#a8bccd">KM/H</div>
+      </div>
+      <div style="flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center">
+        <div style="font-size:11px;color:#a8bccd;text-transform:uppercase;letter-spacing:.08em">Devir</div>
+        <div id="obdPgRpm" style="font-family:'Share Tech Mono',monospace;font-size:36px;color:#4cc3ff;line-height:1.2">0</div>
+        <div style="font-size:11px;color:#a8bccd">RPM</div>
+      </div>
+    </div>
+    <!-- Detay kartlari -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Motor Sıcaklık</div>
+        <div id="obdPgSicak" style="font-family:'Share Tech Mono',monospace;font-size:24px;color:#ff6633">0°C</div>
+      </div>
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Yakıt</div>
+        <div id="obdPgYakit" style="font-family:'Share Tech Mono',monospace;font-size:24px;color:#ffcc00">%0</div>
+      </div>
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Voltaj</div>
+        <div id="obdPgVoltaj" style="font-family:'Share Tech Mono',monospace;font-size:24px;color:#00cc66">0V</div>
+      </div>
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Motor Yük</div>
+        <div id="obdPgYuk" style="font-family:'Share Tech Mono',monospace;font-size:24px;color:#aa88ff">%0</div>
+      </div>
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Basınç</div>
+        <div id="obdPgBasinc" style="font-family:'Share Tech Mono',monospace;font-size:24px;color:#66ccff">0 kPa</div>
+      </div>
+      <div style="background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+        <div style="font-size:10px;color:#a8bccd;text-transform:uppercase">Protokol</div>
+        <div id="obdPgProto" style="font-family:'Share Tech Mono',monospace;font-size:12px;color:#a8bccd;margin-top:4px">—</div>
+      </div>
+    </div>
+    <!-- Ariza kodlari -->
+    <div style="margin-top:10px;background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
+      <div style="font-size:11px;color:#a8bccd;text-transform:uppercase;margin-bottom:4px">Arıza Kodları</div>
+      <div id="obdPgHata" style="font-family:'Share Tech Mono',monospace;font-size:14px;color:#4f4">Yok</div>
     </div>
   </div>
 </div>
@@ -5999,10 +6060,29 @@ function obdGuncelle(){
       /* RPM gostergesi */
       updateRpmGauge(d.rpm);
 
+      /* OBD sayfa guncelle */
+      var pg=document.getElementById('obdPgHiz');
+      if(pg){
+        pg.textContent=Math.round(d.hiz);
+        document.getElementById('obdPgRpm').textContent=Math.round(d.rpm);
+        document.getElementById('obdPgSicak').textContent=Math.round(d.sicaklik)+'°C';
+        document.getElementById('obdPgYakit').textContent='%'+Math.round(d.yakit);
+        document.getElementById('obdPgVoltaj').textContent=(d.voltaj||0).toFixed(1)+'V';
+        document.getElementById('obdPgYuk').textContent='%'+Math.round(d.motor_yuk);
+        document.getElementById('obdPgBasinc').textContent=Math.round(d.basinc)+' kPa';
+        document.getElementById('obdPgProto').textContent=d.protokol||'—';
+        var ht=d.hata_kodlari&&d.hata_kodlari.length?d.hata_kodlari.join(', '):'Yok';
+        document.getElementById('obdPgHata').textContent=ht;
+        document.getElementById('obdPgHata').style.color=ht==='Yok'?'#4f4':'#f44';
+        document.getElementById('obdDurumYazi').textContent='✅ OBD Bağlı — '+d.protokol;
+        document.getElementById('obdDurumYazi').style.color='#4f4';
+      }
     }else{
       window._obdAktif=false;
       var rpmCol=document.getElementById('rpmGaugeCol');
       if(rpmCol)rpmCol.style.display='none';
+      var dy=document.getElementById('obdDurumYazi');
+      if(dy){dy.textContent='❌ OBD Bağlantısı Yok';dy.style.color='#f44';}
     }
   }).catch(function(){window._obdAktif=false;});
 }
