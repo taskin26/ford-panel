@@ -188,6 +188,12 @@ html,body{width:100%;height:100%;background:var(--bg);color:var(--fg);font-famil
 .speedo-foot{text-align:center;padding:0 0 6px;flex-shrink:0}
 .speedo-num{font-family:'Share Tech Mono',monospace;font-size:40px;font-weight:400;color:var(--fg);line-height:1;display:block;letter-spacing:-.02em}
 .speedo-unit{font-size:12.5px;color:#b9ccdd;text-transform:uppercase;letter-spacing:.15em;margin-top:1px;display:block}
+.speedo-dual{display:flex;align-items:stretch;gap:4px;flex:1;min-height:0}
+.speedo-col{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.speedo-col-main{flex:3}
+.speedo-col-rpm{flex:2}
+.speedo-col-rpm #rpmSvg{width:100%;max-width:120px;height:auto;display:block}
+.speedo-num-sm{font-size:28px!important}
 .speedo-aux-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;padding:0 6px}
 .saux{background:var(--surf2);border:1px solid var(--border);border-radius:7px;padding:3px 6px;text-align:center;flex:1}
 .saux-v{font-family:'Share Tech Mono',monospace;font-size:15px;color:#4cc3ff}
@@ -925,20 +931,33 @@ input[type=range].sldr::-webkit-slider-thumb{-webkit-appearance:none;width:17px;
       </div>
     </div>
 
-    <!-- SPEEDOMETER (top center, single row) -->
+    <!-- SPEEDOMETER + RPM (dual gauge) -->
     <div class="widget w-speedo">
       <div class="widget-hd"><span id="gaugeTitle">Akü</span><span style="font-size:13px">🚗</span></div>
-      <div class="speedo-wrap">
-        <svg id="speedoSvg" viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg"></svg>
-      </div>
-      <div class="speedo-foot">
-        <span class="speedo-num" id="speedNum">0</span>
-        <span class="speedo-unit" id="speedUnit">km/s</span>
-        <div class="speedo-aux-row">
-          <div class="saux"><div class="saux-v" id="icTemp">—</div><div class="saux-l">İç Sıcaklık</div></div>
-          <div class="saux"><div class="saux-v" id="disTemp">—</div><div class="saux-l">Dış Sıcaklık</div></div>
-          <div class="saux"><div class="saux-v" id="motorDurum">—</div><div class="saux-l">Motor</div></div>
+      <div class="speedo-dual" id="speedoDual">
+        <div class="speedo-col speedo-col-main">
+          <div class="speedo-wrap">
+            <svg id="speedoSvg" viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div class="speedo-foot">
+            <span class="speedo-num" id="speedNum">0</span>
+            <span class="speedo-unit" id="speedUnit">km/s</span>
+          </div>
         </div>
+        <div class="speedo-col speedo-col-rpm" id="rpmGaugeCol" style="display:none">
+          <div class="speedo-wrap">
+            <svg id="rpmSvg" viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div class="speedo-foot">
+            <span class="speedo-num speedo-num-sm" id="rpmNum">0</span>
+            <span class="speedo-unit">RPM</span>
+          </div>
+        </div>
+      </div>
+      <div class="speedo-aux-row">
+        <div class="saux"><div class="saux-v" id="icTemp">—</div><div class="saux-l">İç Sıcaklık</div></div>
+        <div class="saux"><div class="saux-v" id="disTemp">—</div><div class="saux-l">Dış Sıcaklık</div></div>
+        <div class="saux"><div class="saux-v" id="motorDurum">—</div><div class="saux-l">Motor</div></div>
       </div>
     </div>
 
@@ -1956,6 +1975,48 @@ function updateSpeedo(v, zorlaRenk){
   needle.setAttribute('stroke',col);
   document.getElementById('speedoDot').setAttribute('fill',col);
   document.getElementById('speedNum').textContent=Math.round(c);
+}
+
+/* === RPM GOSTERGESI === */
+function initRpmGauge(){
+  var svg=document.getElementById('rpmSvg');
+  if(!svg||svg.childNodes.length>0)return;
+  svg.setAttribute('viewBox','0 0 220 200');
+  function mk(tag,attrs){var e=document.createElementNS(SVG_NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);svg.appendChild(e);return e}
+  mk('path',{d:arcPath(START_A,START_A+SWEEP),fill:'none',stroke:'#2d3947','stroke-width':SW,'stroke-linecap':'round'});
+  mk('path',{d:arcPath(START_A,START_A+(60/180)*SWEEP),fill:'none',stroke:'rgba(0,204,102,.22)','stroke-width':SW,'stroke-linecap':'round'});
+  mk('path',{d:arcPath(START_A+(140/180)*SWEEP,START_A+SWEEP),fill:'none',stroke:'rgba(255,51,51,.26)','stroke-width':SW,'stroke-linecap':'round'});
+  for(var v=0;v<=180;v+=20){
+    var a=START_A+(v/180)*SWEEP;
+    var r1=R-SW/2-1,r2=r1-8;
+    mk('line',{x1:(CX+r1*Math.cos(rad(a))).toFixed(2),y1:(CY+r1*Math.sin(rad(a))).toFixed(2),x2:(CX+r2*Math.cos(rad(a))).toFixed(2),y2:(CY+r2*Math.sin(rad(a))).toFixed(2),stroke:'#9db1c4','stroke-width':'1.2'});
+    var lr=r2-10;
+    var rpmVal=Math.round(v/180*7000);
+    var t=mk('text',{x:(CX+lr*Math.cos(rad(a))).toFixed(2),y:(CY+lr*Math.sin(rad(a))).toFixed(2),'text-anchor':'middle','dominant-baseline':'central',fill:'#b4c6d6','font-size':'7.5','font-family':"'Share Tech Mono',monospace"});
+    t.textContent=(rpmVal/1000).toFixed(0);
+  }
+  mk('path',{id:'rpmArc',d:'',fill:'none',stroke:'#4cc3ff','stroke-width':SW,'stroke-linecap':'round'});
+  mk('circle',{cx:CX,cy:CY,r:'18',fill:'#1d2630',stroke:'#394656','stroke-width':'1'});
+  mk('line',{id:'rpmNeedle',stroke:'#4cc3ff','stroke-width':'2','stroke-linecap':'round'});
+  mk('circle',{id:'rpmDot',cx:CX,cy:CY,r:'4',fill:'#4cc3ff'});
+}
+function updateRpmGauge(rpm){
+  var maxRpm=7000;
+  var v=Math.max(0,Math.min(180,rpm/maxRpm*180));
+  var col=v<140?'#4cc3ff':'#ff3333';
+  var a=START_A+(v/180)*SWEEP;
+  var arc=document.getElementById('rpmArc');
+  if(!arc)return;
+  if(v>0.5){arc.setAttribute('d',arcPath(START_A,a));arc.setAttribute('stroke',col);arc.removeAttribute('display')}else{arc.setAttribute('display','none')}
+  var nL=R-SW/2-2,tL=14;
+  var needle=document.getElementById('rpmNeedle');
+  needle.setAttribute('x1',(CX-tL*Math.cos(rad(a))).toFixed(2));
+  needle.setAttribute('y1',(CY-tL*Math.sin(rad(a))).toFixed(2));
+  needle.setAttribute('x2',(CX+nL*Math.cos(rad(a))).toFixed(2));
+  needle.setAttribute('y2',(CY+nL*Math.sin(rad(a))).toFixed(2));
+  needle.setAttribute('stroke',col);
+  document.getElementById('rpmDot').setAttribute('fill',col);
+  document.getElementById('rpmNum').textContent=Math.round(rpm);
 }
 /* hiz simulasyonu kapatildi */
 
@@ -5912,41 +5973,36 @@ async function rehYeniTelEkle(){
 /* === OBD-II Canli Veri === */
 window._obdAktif=false;
 var _obdVeri={bagli:false,rpm:0,hiz:0,sicaklik:0,yakit:0,motor_yuk:0,voltaj:0};
+var _rpmInited=false;
 function obdGuncelle(){
   fetch('/api/obd').then(function(r){return r.json();}).then(function(d){
     _obdVeri=d;
     if(d.bagli&&d.rpm>0){
       window._obdAktif=true;
-      var el=document.getElementById('speedNum');
-      var lbl=document.getElementById('speedUnit');
       var t=document.getElementById('gaugeTitle');
-      if(el){
-        /* Ana gosterge: hiz (km/h) */
-        el.textContent=Math.round(d.hiz);
-        if(lbl)lbl.textContent='KM/H';
-        if(t)t.textContent='Hız';
-        /* Ibre: 0-220 km/h araligini 0-180 dereceye oturt */
-        var oran=Math.min(d.hiz/220,1);
-        if(typeof updateSpeedo==='function')updateSpeedo(oran*180,'#00cc66');
-      }
-      /* RPM bilgisini aux satira yaz */
-      var rpmEl=document.getElementById('obdRpmAux');
-      if(!rpmEl){
-        var auxRow=document.querySelector('.speedo-aux-row');
-        if(auxRow){
-          var div=document.createElement('div');
-          div.className='saux';
-          div.innerHTML='<div class="saux-v" id="obdRpmAux" style="color:#00cc66">'+Math.round(d.rpm)+'</div><div class="saux-l">RPM</div>';
-          auxRow.appendChild(div);
-        }
-      }else{
-        rpmEl.textContent=Math.round(d.rpm);
-      }
+      var lbl=document.getElementById('speedUnit');
+      var el=document.getElementById('speedNum');
+      var rpmCol=document.getElementById('rpmGaugeCol');
+
+      /* RPM gostergesini baslat ve goster */
+      if(!_rpmInited){initRpmGauge();_rpmInited=true;}
+      if(rpmCol)rpmCol.style.display='';
+
+      /* Ana gosterge: HIZ */
+      if(t)t.textContent='Hız';
+      if(lbl)lbl.textContent='KM/H';
+      if(el)el.textContent=Math.round(d.hiz);
+      var hizOran=Math.min(d.hiz/220,1);
+      if(typeof updateSpeedo==='function')updateSpeedo(hizOran*180,'#00cc66');
+      if(typeof olcekEtiketle==='function')olcekEtiketle('hiz');
+
+      /* RPM gostergesi */
+      updateRpmGauge(d.rpm);
+
     }else{
       window._obdAktif=false;
-      /* OBD kapali - RPM kutusunu temizle */
-      var rpmEl=document.getElementById('obdRpmAux');
-      if(rpmEl&&rpmEl.parentNode)rpmEl.parentNode.remove();
+      var rpmCol=document.getElementById('rpmGaugeCol');
+      if(rpmCol)rpmCol.style.display='none';
     }
   }).catch(function(){window._obdAktif=false;});
 }
