@@ -130,6 +130,10 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         web.addJavascriptInterface(new Kopru(), "FordKopru");
+        // 21 Kasim 2026: panelden "Yedeği İndir" -> dosya Android'in indirme
+        // yoneticisiyle İndirilenler klasorune iner (eskiden WebView indirmeyi
+        // yok sayiyordu, butona basinca hicbir sey olmuyordu).
+        web.setDownloadListener((url, ua, icerik, tur, boyut) -> indir(url, icerik, tur));
         web.addJavascriptInterface(new SesKopru(), "AndroidTTS");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
@@ -270,6 +274,36 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             "}}catch(e){}" +
             "return of.apply(this,arguments);};})();";
         web.evaluateJavascript(js, null);
+    }
+
+    /** Panelden gelen indirmeyi (yedek .tar.gz) indirme yoneticisine verir.
+     *  Android 10+ : İndirilenler klasorune, bildirimli.
+     *  Daha eski   : depolama izni gerekmesin diye tarayiciya devredilir. */
+    private void indir(String url, String icerik, String tur) {
+        String ad = android.webkit.URLUtil.guessFileName(url, icerik, tur);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                android.app.DownloadManager.Request r =
+                        new android.app.DownloadManager.Request(Uri.parse(url));
+                r.setTitle(ad);
+                r.setDescription("FORD yedeği indiriliyor");
+                r.setMimeType(tur);
+                r.setNotificationVisibility(
+                        android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(
+                        android.os.Environment.DIRECTORY_DOWNLOADS, ad);
+                android.app.DownloadManager dm =
+                        (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                dm.enqueue(r);
+                Toast.makeText(this, "İndiriliyor: " + ad, Toast.LENGTH_LONG).show();
+                return;
+            } catch (Exception e) { /* tarayiciya dus */ }
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            durumYaz("İndirme başlatılamadı");
+        }
     }
 
     /** MP3 yukle/listele/sil aracini (assets/mp3_arac.js) panele enjekte eder. */
