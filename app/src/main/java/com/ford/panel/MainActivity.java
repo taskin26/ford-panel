@@ -136,6 +136,17 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         web.setDownloadListener((url, ua, icerik, tur, boyut) -> indir(url, icerik, tur));
         web.addJavascriptInterface(new SesKopru(), "AndroidTTS");
         web.setWebViewClient(new WebViewClient() {
+            // 21 Kasim 2026: panelin "YouTube" gibi DIS baglantilari WebView'in
+            // icinde aciliyordu; panel kayboluyor, ev dugmesi calismiyor,
+            // uygulama acilinca yine YouTube'da kaliyordu. Artik panel disindaki
+            // her adres telefonun kendi uygulamasinda/tarayicisinda acilir.
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest req) {
+                return disariGonder(req.getUrl() == null ? null : req.getUrl().toString());
+            }
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return disariGonder(url);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 // Gomulu (file://) panelde: TUM /api cagrilarini Bluetooth'a yonlendiren shim.
                 if (url != null && url.startsWith("file://")) enjekteEt();
@@ -636,6 +647,7 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     @Override protected void onResume() {
         super.onResume(); tamEkran();
+        paneleGeriDon();   // panel disinda kaldiysa geri getir
         // BT modundaysak arka plandan donunce WiFi'ye GECME (baglanti sabit kalsin).
         if (!piCanli && !btModu) piDene(true);
     }
@@ -651,7 +663,52 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
     }
 
     /** Paneldeki acik ekrani (muzik/medya/nav/ayarlar) kapatip ana ekrana dondurur. */
+    /** Panelin kendi adresi mi? (gomulu file://, Pi'nin adresi, ford.local, 10.42.0.1) */
+    private boolean panelAdresi(String url) {
+        if (url == null) return true;
+        if (url.startsWith("file://") || url.startsWith("about:")
+                || url.startsWith("javascript:") || url.startsWith("blob:")
+                || url.startsWith("data:")) return true;
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost();
+            if (h == null) return true;
+            if (h.equals("ford.local") || h.equals("10.42.0.1")) return true;
+            String pb = Uri.parse(piBase).getHost();
+            if (pb != null && h.equals(pb)) return true;
+            // Yerel ag (hotspot IP'si degisebilir) ve 8080 portu = Pi paneli
+            if (u.getPort() == 8080 || u.getPort() == 8000) return true;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** Panel disi adres -> telefonun uygulamasinda ac, WebView'de KALMA. */
+    private boolean disariGonder(String url) {
+        if (panelAdresi(url)) return false;          // panel: WebView'de ac
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            ana.post(() -> durumYaz("Bu baglanti acilamadi"));
+        }
+        return true;                                  // WebView'de ACMA
+    }
+
+    /** WebView panel disinda bir yerde kaldiysa (eski surumden) panele geri don. */
+    private void paneleGeriDon() {
+        if (web == null) return;
+        String su = web.getUrl();
+        if (su != null && !panelAdresi(su)) {
+            web.loadUrl(piCanli ? piBase + "/" : YEREL_URL);
+        }
+    }
+
     private void anaEkranaDon() {
+        if (web != null && web.getUrl() != null && !panelAdresi(web.getUrl())) {
+            paneleGeriDon();
+            return;
+        }
         if (web != null) web.evaluateJavascript(
                 "(function(){try{if(window.goHome){goHome();return 'ok';}" +
                 "var o=document.querySelector('.app-overlay.open');" +
@@ -660,6 +717,7 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     @Override public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
+        if (web.getUrl() != null && !panelAdresi(web.getUrl())) { paneleGeriDon(); return; }
         // Panelde bir alt ekran acıksa once onu kapat (uygulamadan cikma).
         web.evaluateJavascript(
                 "(function(){try{var o=document.querySelector('.app-overlay.open');" +
