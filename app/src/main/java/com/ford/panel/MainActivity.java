@@ -3,6 +3,8 @@ package com.ford.panel;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.InputType;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.net.ConnectivityManager;
@@ -56,7 +58,13 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
     private volatile String piBase = "http://ford.local:8080";
     static final String YEREL_URL = "file:///android_asset/ford_ekran.html";
     static final String FORD_SSID = "FORD";
-    static final String FORD_PASS = "fordconnect";
+    // 21 Kasim 2026: FORD sifresi artik koda GOMULU DEGIL. Telefonda saklanir.
+    // - Panelden (yonetici sifresiyle) degistirilince panel buraya bildirir.
+    // - Baglanti basarisiz olursa uygulama sifreyi sorar, kaydeder.
+    // Varsayilan sadece hic kayit yokken (ilk kurulum) kullanilir.
+    static final String FORD_PASS_VARSAYILAN = "fordconnect";
+    static final String PREF = "ford_panel";
+    static final String PREF_FORD_SIFRE = "ford_sifre";
 
     private WebView web;
     private TextView durum;
@@ -320,6 +328,12 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     /** JS'ten cagrilir: paneldeki HER /api istegi bu kopru uzerinden Bluetooth'a gider. */
     private class Kopru {
+        /** Panel FORD agi sifresini degistirince/gosterince bunu cagirir:
+         *  uygulama yeni sifreyi saklar, bir sonraki baglantida kullanir. */
+        @JavascriptInterface public boolean fordSifreKaydet(String s) {
+            return fordSifreYaz(s);
+        }
+
         // method (GET/POST...), yol (/api/...), govde (istek body; GET'te bos).
         // Doner: "statuskodu\u0001yanitgovdesi" (shim ayristirir), bagli degilse null.
         @JavascriptInterface public String btIstek(String method, String yol, String govde) {
@@ -438,13 +452,62 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         return sonuc.get();
     }
 
+    // ---- FORD agi sifresi (telefonda saklanir) ----
+    private String fordSifre() {
+        try {
+            return getSharedPreferences(PREF, MODE_PRIVATE)
+                    .getString(PREF_FORD_SIFRE, FORD_PASS_VARSAYILAN);
+        } catch (Exception e) { return FORD_PASS_VARSAYILAN; }
+    }
+
+    private static boolean sifreGecerli(String s) {
+        if (s == null || s.length() < 8 || s.length() > 63) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 32 || c > 126) return false;
+        }
+        return true;
+    }
+
+    private boolean fordSifreYaz(String s) {
+        if (!sifreGecerli(s)) return false;
+        try {
+            getSharedPreferences(PREF, MODE_PRIVATE).edit()
+                    .putString(PREF_FORD_SIFRE, s).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Baglanti basarisiz olunca: "FORD agi sifresi degismis olabilir" diye sorar. */
+    private boolean sifreSoruldu = false;
+    private void fordSifreSor() {
+        if (sifreSoruldu || isFinishing()) return;
+        sifreSoruldu = true;
+        final EditText giris = new EditText(this);
+        giris.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        giris.setHint("FORD ağı şifresi");
+        new AlertDialog.Builder(this)
+                .setTitle("FORD ağına bağlanılamadı")
+                .setMessage("Şifre değişmiş olabilir. FORD ağının şifresini gir.")
+                .setView(giris)
+                .setPositiveButton("Kaydet ve bağlan", (d, w) -> {
+                    sifreSoruldu = false;
+                    String y = giris.getText().toString();
+                    if (fordSifreYaz(y)) wifiBaglan();
+                    else durumYaz("Şifre en az 8 karakter olmalı (Türkçe harf olmadan)");
+                })
+                .setNegativeButton("Vazgeç", (d, w) -> sifreSoruldu = false)
+                .setOnCancelListener(d -> sifreSoruldu = false)
+                .show();
+    }
+
     // ---- WiFi (FORD agi) baglanti ----
     private void wifiBaglan() {
         btModu = false;   // kullanici WiFi'yi sardi -> BT kilidini birak
         durumYaz("FORD agina baglaniliyor...");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder()
-                    .setSsid(FORD_SSID).setWpa2Passphrase(FORD_PASS).build();
+                    .setSsid(FORD_SSID).setWpa2Passphrase(fordSifre()).build();
             NetworkRequest istek = new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -457,7 +520,10 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
                                      piDene(false); });
                 }
                 @Override public void onUnavailable() {
-                    ana.post(() -> durumYaz("FORD'a baglanilamadi - tekrar dene"));
+                    ana.post(() -> {
+                        durumYaz("FORD'a baglanilamadi - tekrar dene");
+                        fordSifreSor();   // sifre degismis olabilir
+                    });
                 }
             };
             cm.requestNetwork(istek, agGeri);

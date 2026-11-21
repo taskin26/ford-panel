@@ -24,11 +24,15 @@ APK derlemek: bkz. NASIL_DERLENIR.txt (GitHub Actions / Studio / komut satırı)
 
 --- Telefon / tablet (bir kerelik) ---
 1. Bluetooth ayarları -> Pi ('ford') ile EŞLEŞTİR.
-2. WiFi -> FORD ağına bağlan (şifre: fordconnect),
+2. WiFi -> FORD ağına bağlan (şifreyi araç sahibinden öğren),
    "otomatik bağlan" + "internet olmasa da bağlı kal" AÇIK.
 3. APK'yı kur, aç.
 
 --- Ayarlar (gerekirse) ---
-- Pi adresi/şifre: MainActivity.java -> PANEL_URL, FORD_SSID, FORD_PASS
+- Pi adresi: MainActivity.java -> PANEL_URL, FORD_SSID
+- FORD ağı şifresi artık KODDA DEĞİL: telefonda saklanır.
+  Panel -> Ayarlar -> Ağ -> "FORD Ağı" bölümünden (yönetici şifresiyle)
+  görülür/değiştirilir; APK yeni şifreyi kendiliğinden kaydeder.
+  Bağlanamazsa APK şifreyi sorar.
 - Pi'nin BT adı farklıysa: BtKontrol.java -> PI_AD
 - BT düğme listesi: MainActivity.java -> BT_KOMUTLAR
