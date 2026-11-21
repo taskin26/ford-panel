@@ -368,6 +368,15 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             return fordSifreYaz(s);
         }
 
+        /** Bu telefonun SABIT kimligi. Panel her istege X-Ford-Dev olarak
+         *  ekler. Tarayici localStorage'i adrese bagli (ford.local, 10.42.0.1,
+         *  hotspot IP'si her biri ayri) oldugu icin eskiden her baglantida
+         *  yeni bir "Panel-XXXX" kullanicisi aciliyordu. Bu kimlik uygulamada
+         *  saklanir, adres ne olursa olsun hep ayni kalir. */
+        @JavascriptInterface public String cihazKimlik() {
+            return cihazKimlikAl();
+        }
+
         // method (GET/POST...), yol (/api/...), govde (istek body; GET'te bos).
         // Doner: "statuskodu\u0001yanitgovdesi" (shim ayristirir), bagli degilse null.
         @JavascriptInterface public String btIstek(String method, String yol, String govde) {
@@ -501,6 +510,21 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             if (c < 32 || c > 126) return false;
         }
         return true;
+    }
+
+    private static final String PREF_CIHAZ = "cihaz_kimlik";
+
+    private String cihazKimlikAl() {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREF, MODE_PRIVATE);
+            String k = sp.getString(PREF_CIHAZ, "");
+            if (k == null || k.length() < 8) {
+                k = java.util.UUID.randomUUID().toString()
+                        .replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+                sp.edit().putString(PREF_CIHAZ, k).apply();
+            }
+            return "A" + k;
+        } catch (Exception e) { return ""; }
     }
 
     private boolean fordSifreYaz(String s) {
