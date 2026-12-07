@@ -3,6 +3,8 @@ package com.ford.panel;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.InputType;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.net.ConnectivityManager;
@@ -56,7 +58,13 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
     private volatile String piBase = "http://ford.local:8080";
     static final String YEREL_URL = "file:///android_asset/ford_ekran.html";
     static final String FORD_SSID = "FORD";
-    static final String FORD_PASS = "fordconnect";
+    // 21 Kasim 2026: FORD sifresi artik koda GOMULU DEGIL. Telefonda saklanir.
+    // - Panelden (yonetici sifresiyle) degistirilince panel buraya bildirir.
+    // - Baglanti basarisiz olursa uygulama sifreyi sorar, kaydeder.
+    // Varsayilan sadece hic kayit yokken (ilk kurulum) kullanilir.
+    static final String FORD_PASS_VARSAYILAN = "fordconnect";
+    static final String PREF = "ford_panel";
+    static final String PREF_FORD_SIFRE = "ford_sifre";
 
     private WebView web;
     private TextView durum;
@@ -122,8 +130,23 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         web.addJavascriptInterface(new Kopru(), "FordKopru");
+        // 21 Kasim 2026: panelden "Yedeği İndir" -> dosya Android'in indirme
+        // yoneticisiyle İndirilenler klasorune iner (eskiden WebView indirmeyi
+        // yok sayiyordu, butona basinca hicbir sey olmuyordu).
+        web.setDownloadListener((url, ua, icerik, tur, boyut) -> indir(url, icerik, tur));
         web.addJavascriptInterface(new SesKopru(), "AndroidTTS");
         web.setWebViewClient(new WebViewClient() {
+            // 21 Kasim 2026: panelin "YouTube" gibi DIS baglantilari WebView'in
+            // icinde aciliyordu; panel kayboluyor, ev dugmesi calismiyor,
+            // uygulama acilinca yine YouTube'da kaliyordu. Artik panel disindaki
+            // her adres telefonun kendi uygulamasinda/tarayicisinda acilir.
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest req) {
+                return disariGonder(req.getUrl() == null ? null : req.getUrl().toString());
+            }
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return disariGonder(url);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 // Gomulu (file://) panelde: TUM /api cagrilarini Bluetooth'a yonlendiren shim.
                 if (url != null && url.startsWith("file://")) enjekteEt();
@@ -264,6 +287,36 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         web.evaluateJavascript(js, null);
     }
 
+    /** Panelden gelen indirmeyi (yedek .tar.gz) indirme yoneticisine verir.
+     *  Android 10+ : İndirilenler klasorune, bildirimli.
+     *  Daha eski   : depolama izni gerekmesin diye tarayiciya devredilir. */
+    private void indir(String url, String icerik, String tur) {
+        String ad = android.webkit.URLUtil.guessFileName(url, icerik, tur);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                android.app.DownloadManager.Request r =
+                        new android.app.DownloadManager.Request(Uri.parse(url));
+                r.setTitle(ad);
+                r.setDescription("FORD yedeği indiriliyor");
+                r.setMimeType(tur);
+                r.setNotificationVisibility(
+                        android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(
+                        android.os.Environment.DIRECTORY_DOWNLOADS, ad);
+                android.app.DownloadManager dm =
+                        (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                dm.enqueue(r);
+                Toast.makeText(this, "İndiriliyor: " + ad, Toast.LENGTH_LONG).show();
+                return;
+            } catch (Exception e) { /* tarayiciya dus */ }
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            durumYaz("İndirme başlatılamadı");
+        }
+    }
+
     /** MP3 yukle/listele/sil aracini (assets/mp3_arac.js) panele enjekte eder. */
     private String mp3AracJs = null;
     private void enjekteMuzik() {
@@ -320,6 +373,21 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     /** JS'ten cagrilir: paneldeki HER /api istegi bu kopru uzerinden Bluetooth'a gider. */
     private class Kopru {
+        /** Panel FORD agi sifresini degistirince/gosterince bunu cagirir:
+         *  uygulama yeni sifreyi saklar, bir sonraki baglantida kullanir. */
+        @JavascriptInterface public boolean fordSifreKaydet(String s) {
+            return fordSifreYaz(s);
+        }
+
+        /** Bu telefonun SABIT kimligi. Panel her istege X-Ford-Dev olarak
+         *  ekler. Tarayici localStorage'i adrese bagli (ford.local, 10.42.0.1,
+         *  hotspot IP'si her biri ayri) oldugu icin eskiden her baglantida
+         *  yeni bir "Panel-XXXX" kullanicisi aciliyordu. Bu kimlik uygulamada
+         *  saklanir, adres ne olursa olsun hep ayni kalir. */
+        @JavascriptInterface public String cihazKimlik() {
+            return cihazKimlikAl();
+        }
+
         // method (GET/POST...), yol (/api/...), govde (istek body; GET'te bos).
         // Doner: "statuskodu\u0001yanitgovdesi" (shim ayristirir), bagli degilse null.
         @JavascriptInterface public String btIstek(String method, String yol, String govde) {
@@ -438,13 +506,77 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         return sonuc.get();
     }
 
+    // ---- FORD agi sifresi (telefonda saklanir) ----
+    private String fordSifre() {
+        try {
+            return getSharedPreferences(PREF, MODE_PRIVATE)
+                    .getString(PREF_FORD_SIFRE, FORD_PASS_VARSAYILAN);
+        } catch (Exception e) { return FORD_PASS_VARSAYILAN; }
+    }
+
+    private static boolean sifreGecerli(String s) {
+        if (s == null || s.length() < 8 || s.length() > 63) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 32 || c > 126) return false;
+        }
+        return true;
+    }
+
+    private static final String PREF_CIHAZ = "cihaz_kimlik";
+
+    private String cihazKimlikAl() {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREF, MODE_PRIVATE);
+            String k = sp.getString(PREF_CIHAZ, "");
+            if (k == null || k.length() < 8) {
+                k = java.util.UUID.randomUUID().toString()
+                        .replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+                sp.edit().putString(PREF_CIHAZ, k).apply();
+            }
+            return "A" + k;
+        } catch (Exception e) { return ""; }
+    }
+
+    private boolean fordSifreYaz(String s) {
+        if (!sifreGecerli(s)) return false;
+        try {
+            getSharedPreferences(PREF, MODE_PRIVATE).edit()
+                    .putString(PREF_FORD_SIFRE, s).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Baglanti basarisiz olunca: "FORD agi sifresi degismis olabilir" diye sorar. */
+    private boolean sifreSoruldu = false;
+    private void fordSifreSor() {
+        if (sifreSoruldu || isFinishing()) return;
+        sifreSoruldu = true;
+        final EditText giris = new EditText(this);
+        giris.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        giris.setHint("FORD ağı şifresi");
+        new AlertDialog.Builder(this)
+                .setTitle("FORD ağına bağlanılamadı")
+                .setMessage("Şifre değişmiş olabilir. FORD ağının şifresini gir.")
+                .setView(giris)
+                .setPositiveButton("Kaydet ve bağlan", (d, w) -> {
+                    sifreSoruldu = false;
+                    String y = giris.getText().toString();
+                    if (fordSifreYaz(y)) wifiBaglan();
+                    else durumYaz("Şifre en az 8 karakter olmalı (Türkçe harf olmadan)");
+                })
+                .setNegativeButton("Vazgeç", (d, w) -> sifreSoruldu = false)
+                .setOnCancelListener(d -> sifreSoruldu = false)
+                .show();
+    }
+
     // ---- WiFi (FORD agi) baglanti ----
     private void wifiBaglan() {
         btModu = false;   // kullanici WiFi'yi sardi -> BT kilidini birak
         durumYaz("FORD agina baglaniliyor...");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder()
-                    .setSsid(FORD_SSID).setWpa2Passphrase(FORD_PASS).build();
+                    .setSsid(FORD_SSID).setWpa2Passphrase(fordSifre()).build();
             NetworkRequest istek = new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -457,7 +589,10 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
                                      piDene(false); });
                 }
                 @Override public void onUnavailable() {
-                    ana.post(() -> durumYaz("FORD'a baglanilamadi - tekrar dene"));
+                    ana.post(() -> {
+                        durumYaz("FORD'a baglanilamadi - tekrar dene");
+                        fordSifreSor();   // sifre degismis olabilir
+                    });
                 }
             };
             cm.requestNetwork(istek, agGeri);
@@ -512,6 +647,7 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     @Override protected void onResume() {
         super.onResume(); tamEkran();
+        paneleGeriDon();   // panel disinda kaldiysa geri getir
         // BT modundaysak arka plandan donunce WiFi'ye GECME (baglanti sabit kalsin).
         if (!piCanli && !btModu) piDene(true);
     }
@@ -527,7 +663,52 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
     }
 
     /** Paneldeki acik ekrani (muzik/medya/nav/ayarlar) kapatip ana ekrana dondurur. */
+    /** Panelin kendi adresi mi? (gomulu file://, Pi'nin adresi, ford.local, 10.42.0.1) */
+    private boolean panelAdresi(String url) {
+        if (url == null) return true;
+        if (url.startsWith("file://") || url.startsWith("about:")
+                || url.startsWith("javascript:") || url.startsWith("blob:")
+                || url.startsWith("data:")) return true;
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost();
+            if (h == null) return true;
+            if (h.equals("ford.local") || h.equals("10.42.0.1")) return true;
+            String pb = Uri.parse(piBase).getHost();
+            if (pb != null && h.equals(pb)) return true;
+            // Yerel ag (hotspot IP'si degisebilir) ve 8080 portu = Pi paneli
+            if (u.getPort() == 8080 || u.getPort() == 8000) return true;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** Panel disi adres -> telefonun uygulamasinda ac, WebView'de KALMA. */
+    private boolean disariGonder(String url) {
+        if (panelAdresi(url)) return false;          // panel: WebView'de ac
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            ana.post(() -> durumYaz("Bu baglanti acilamadi"));
+        }
+        return true;                                  // WebView'de ACMA
+    }
+
+    /** WebView panel disinda bir yerde kaldiysa (eski surumden) panele geri don. */
+    private void paneleGeriDon() {
+        if (web == null) return;
+        String su = web.getUrl();
+        if (su != null && !panelAdresi(su)) {
+            web.loadUrl(piCanli ? piBase + "/" : YEREL_URL);
+        }
+    }
+
     private void anaEkranaDon() {
+        if (web != null && web.getUrl() != null && !panelAdresi(web.getUrl())) {
+            paneleGeriDon();
+            return;
+        }
         if (web != null) web.evaluateJavascript(
                 "(function(){try{if(window.goHome){goHome();return 'ok';}" +
                 "var o=document.querySelector('.app-overlay.open');" +
@@ -536,6 +717,7 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     @Override public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
+        if (web.getUrl() != null && !panelAdresi(web.getUrl())) { paneleGeriDon(); return; }
         // Panelde bir alt ekran acıksa once onu kapat (uygulamadan cikma).
         web.evaluateJavascript(
                 "(function(){try{var o=document.querySelector('.app-overlay.open');" +
