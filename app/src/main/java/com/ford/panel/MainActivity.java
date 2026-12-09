@@ -116,14 +116,15 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         // Panel HEMEN (gomulu) acilir -> her zaman gorunur.
         web.loadUrl(YEREL_URL);
         durumYaz("Baglanti araniyor...");
+
+        // Guncelleme kontrolu HEMEN yap (FORD agina bind olmadan, internet varken)
+        guncellemeDenetle();
+
         // Arka planda Pi'ye ulasiliyor mu diye bak; ulasiliyorsa canliya gec.
         // Ag gec oturabilir diye birkac kez tekrar dene.
         piDene(true);
         ana.postDelayed(() -> { if (!piCanli) piDene(true); }, 2500);
         ana.postDelayed(() -> { if (!piCanli) piDene(true); }, 6000);
-
-        // Guncelleme kontrolu (5 sn sonra, panel acildiktan sonra)
-        ana.postDelayed(this::guncellemeDenetle, 5000);
     }
 
     private void kurWebView() {
