@@ -32,11 +32,20 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import android.app.ProgressDialog;
+import android.content.pm.PackageInfo;
+import androidx.core.content.FileProvider;
 
 /**
  * FORD Panel - TEK UYGULAMA.
@@ -67,6 +76,10 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     private volatile boolean piCanli = false;   // panel su an Pi'den mi yuklu
     private volatile boolean btModu = false;     // kullanici BT sectiyse: WiFi'ye otomatik gecme
+
+    // --- OTOMATIK GUNCELLEME (GitHub Releases) ---
+    static final String GITHUB_API = "https://api.github.com/repos/taskin26/ford-panel/releases/latest";
+    static final String GITHUB_APK = "https://github.com/taskin26/ford-panel/releases/latest/download/ford-panel.apk";
 
     // Android'in KENDI ses motoru (navigasyon sesi gibi) - teypin WebView'i
     // speechSynthesis sesini CIKARMIYOR, bu yuzden sesi buradan verecegiz.
@@ -108,6 +121,9 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         piDene(true);
         ana.postDelayed(() -> { if (!piCanli) piDene(true); }, 2500);
         ana.postDelayed(() -> { if (!piCanli) piDene(true); }, 6000);
+
+        // Guncelleme kontrolu (5 sn sonra, panel acildiktan sonra)
+        ana.postDelayed(this::guncellemeDenetle, 5000);
     }
 
     private void kurWebView() {
@@ -547,6 +563,154 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
                         moveTaskToBack(true);
                     }
                 });
+    }
+
+    // ===== OTOMATIK GUNCELLEME =====
+
+    /** GitHub Releases'ten son surumu kontrol eder. */
+    private void guncellemeDenetle() {
+        exec.execute(() -> {
+            try {
+                URL url = new URL(GITHUB_API);
+                HttpURLConnection con = (HttpURLConnection) url.openConnection();
+                con.setRequestProperty("Accept", "application/vnd.github.v3+json");
+                con.setConnectTimeout(8000);
+                con.setReadTimeout(8000);
+                if (con.getResponseCode() != 200) return;
+
+                BufferedReader br = new BufferedReader(new InputStreamReader(con.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String satir;
+                while ((satir = br.readLine()) != null) sb.append(satir);
+                br.close();
+                con.disconnect();
+
+                String json = sb.toString();
+                // tag_name'den version code'u cek: "v5" -> 5
+                String tag = jsonDeger(json, "tag_name");
+                String surum = jsonDeger(json, "name");
+                if (tag == null) return;
+
+                int uzakKod;
+                try {
+                    uzakKod = Integer.parseInt(tag.replaceAll("[^0-9]", ""));
+                } catch (NumberFormatException e) { return; }
+
+                int mevcutKod = 0;
+                try {
+                    PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    mevcutKod = pi.versionCode;
+                } catch (Exception e) { return; }
+
+                if (uzakKod > mevcutKod) {
+                    String mesaj = (surum != null && !surum.isEmpty())
+                            ? "Yeni sürüm var: " + surum
+                            : "Yeni sürüm var (v" + uzakKod + ")";
+                    ana.post(() -> guncellemeDialogu(mesaj));
+                }
+            } catch (Exception ignored) { }
+        });
+    }
+
+    /** Kullaniciya guncelleme dialogu gosterir. */
+    private void guncellemeDialogu(String mesaj) {
+        new AlertDialog.Builder(this)
+                .setTitle("Güncelleme")
+                .setMessage(mesaj)
+                .setPositiveButton("Güncelle", (d, w) -> guncelleIndir())
+                .setNegativeButton("Sonra", null)
+                .show();
+    }
+
+    /** APK'yi GitHub'dan indirip kurar. */
+    private void guncelleIndir() {
+        ProgressDialog pd = new ProgressDialog(this);
+        pd.setMessage("Güncelleme indiriliyor...");
+        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setCancelable(false);
+        pd.show();
+
+        exec.execute(() -> {
+            File dosya = new File(getExternalFilesDir(null), "ford-panel-update.apk");
+            try {
+                URL url = new URL(GITHUB_APK);
+                HttpURLConnection con = (HttpURLConnection) url.openConnection();
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(30000);
+                con.setInstanceFollowRedirects(true);
+                con.connect();
+
+                int toplam = con.getContentLength();
+                if (toplam > 0) ana.post(() -> pd.setMax(toplam));
+
+                InputStream is = con.getInputStream();
+                FileOutputStream fos = new FileOutputStream(dosya);
+                byte[] buf = new byte[8192];
+                int okunan, indirilen = 0;
+                while ((okunan = is.read(buf)) != -1) {
+                    fos.write(buf, 0, okunan);
+                    indirilen += okunan;
+                    int ilerleme = indirilen;
+                    ana.post(() -> pd.setProgress(ilerleme));
+                }
+                fos.close();
+                is.close();
+                con.disconnect();
+
+                ana.post(() -> {
+                    pd.dismiss();
+                    apkKur(dosya);
+                });
+            } catch (Exception e) {
+                ana.post(() -> {
+                    pd.dismiss();
+                    Toast.makeText(this, "Güncelleme indirilemedi: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    /** Indirilen APK'yi kurar. */
+    private void apkKur(File dosya) {
+        try {
+            Uri uri;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                uri = FileProvider.getUriForFile(this,
+                        getPackageName() + ".fileprovider", dosya);
+            } else {
+                uri = Uri.fromFile(dosya);
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Kurulum başlatılamadı: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Basit JSON deger okuyucu (kutuphane bagimliligi olmasin). */
+    private static String jsonDeger(String json, String anahtar) {
+        String ara = "\"" + anahtar + "\"";
+        int i = json.indexOf(ara);
+        if (i < 0) return null;
+        i = json.indexOf(":", i + ara.length());
+        if (i < 0) return null;
+        i++;
+        while (i < json.length() && json.charAt(i) == ' ') i++;
+        if (i >= json.length()) return null;
+        if (json.charAt(i) == '"') {
+            int bas = i + 1;
+            int son = json.indexOf('"', bas);
+            return (son > bas) ? json.substring(bas, son) : null;
+        }
+        int bas = i;
+        int son = i;
+        while (son < json.length() && json.charAt(son) != ',' && json.charAt(son) != '}') son++;
+        return json.substring(bas, son).trim();
     }
 
     @Override protected void onDestroy() {

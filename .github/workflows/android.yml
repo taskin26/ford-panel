@@ -25,11 +25,31 @@ jobs:
         with:
           name: FORD-app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: APK'yi herkese acik Release'e koy (giris istemez)
+      - name: Surum bilgisini oku
+        id: ver
+        run: |
+          CODE=$(grep 'versionCode' app/build.gradle | grep -o '[0-9]*')
+          NAME=$(grep 'versionName' app/build.gradle | grep -o '"[^"]*"' | tr -d '"')
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+      - name: APK'yi yeniden adlandir
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ford-panel.apk
+      - name: APK'yi herkese acik Release'e koy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view apk >/dev/null 2>&1 || \
-            gh release create apk --title "FORD APK (son surum)" \
-              --notes "Teype/taba giris yapmadan kurmak icin dogrudan indirme." --latest
-          gh release upload apk app/build/outputs/apk/debug/app-debug.apk --clobber
+          TAG="v${{ steps.ver.outputs.code }}"
+          BASLIK="FORD Panel ${{ steps.ver.outputs.name }} ($TAG)"
+          # Eski sabit "apk" release'i varsa sil (goc)
+          gh release delete apk --yes 2>/dev/null || true
+          git push --delete origin apk 2>/dev/null || true
+          # Ayni tag varsa guncelle, yoksa olustur
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" app/build/outputs/apk/debug/ford-panel.apk --clobber
+          else
+            gh release create "$TAG" \
+              --title "$BASLIK" \
+              --notes "Otomatik derleme. Kurmak icin ford-panel.apk indirin." \
+              --latest \
+              app/build/outputs/apk/debug/ford-panel.apk
+          fi
