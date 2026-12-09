@@ -573,19 +573,17 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
      */
     private void guncellemeDenetle() {
         exec.execute(() -> {
+            // FORD agina bind edilmisse gecici olarak kaldir (internete erisim icin)
+            final Network[] eskiAg = {null};
             try {
-                // FORD agina bind edilmisse gecici olarak kaldir (internete erisim icin)
-                Network oncekiAg = null;
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        oncekiAg = cm.getBoundNetworkForProcess();
-                        if (oncekiAg != null) {
-                            cm.bindProcessToNetwork(null);
-                        }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    eskiAg[0] = cm.getBoundNetworkForProcess();
+                    if (eskiAg[0] != null) {
+                        cm.bindProcessToNetwork(null);
                     }
-                } catch (Exception ignored) {}
-                final Network geriKoy = oncekiAg;
-
+                }
+            } catch (Exception ignored) {}
+            try {
                 URL url = new URL(GITHUB_API);
                 HttpURLConnection con = (HttpURLConnection) url.openConnection();
                 con.setRequestProperty("Accept", "application/vnd.github.v3+json");
@@ -627,8 +625,8 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             finally {
                 // FORD agini geri bagla
                 try {
-                    if (geriKoy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        cm.bindProcessToNetwork(geriKoy);
+                    if (eskiAg[0] != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        cm.bindProcessToNetwork(eskiAg[0]);
                     }
                 } catch (Exception ignored) {}
             }
@@ -655,14 +653,13 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
         exec.execute(() -> {
             // FORD agina bind edilmisse gecici olarak kaldir
-            Network oncekiAg = null;
+            final Network[] eskiAg2 = {null};
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    oncekiAg = cm.getBoundNetworkForProcess();
-                    if (oncekiAg != null) cm.bindProcessToNetwork(null);
+                    eskiAg2[0] = cm.getBoundNetworkForProcess();
+                    if (eskiAg2[0] != null) cm.bindProcessToNetwork(null);
                 }
             } catch (Exception ignored) {}
-            final Network geriKoy = oncekiAg;
 
             File dosya = new File(getExternalFilesDir(null), "ford-panel-update.apk");
             try {
@@ -703,8 +700,8 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             } finally {
                 // FORD agini geri bagla
                 try {
-                    if (geriKoy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        cm.bindProcessToNetwork(geriKoy);
+                    if (eskiAg2[0] != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        cm.bindProcessToNetwork(eskiAg2[0]);
                     }
                 } catch (Exception ignored) {}
             }
