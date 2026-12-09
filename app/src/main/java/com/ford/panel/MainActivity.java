@@ -567,10 +567,25 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     // ===== OTOMATIK GUNCELLEME =====
 
-    /** GitHub Releases'ten son surumu kontrol eder. */
+    /** GitHub Releases'ten son surumu kontrol eder.
+     *  FORD agina bindProcessToNetwork ile baglanilmissa internet yok demektir.
+     *  Gecici olarak bind kaldirilir, kontrol yapilir, sonra geri konur.
+     */
     private void guncellemeDenetle() {
         exec.execute(() -> {
             try {
+                // FORD agina bind edilmisse gecici olarak kaldir (internete erisim icin)
+                Network oncekiAg = null;
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        oncekiAg = cm.getBoundNetworkForProcess();
+                        if (oncekiAg != null) {
+                            cm.bindProcessToNetwork(null);
+                        }
+                    }
+                } catch (Exception ignored) {}
+                final Network geriKoy = oncekiAg;
+
                 URL url = new URL(GITHUB_API);
                 HttpURLConnection con = (HttpURLConnection) url.openConnection();
                 con.setRequestProperty("Accept", "application/vnd.github.v3+json");
@@ -609,6 +624,14 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
                     ana.post(() -> guncellemeDialogu(mesaj));
                 }
             } catch (Exception ignored) { }
+            finally {
+                // FORD agini geri bagla
+                try {
+                    if (geriKoy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        cm.bindProcessToNetwork(geriKoy);
+                    }
+                } catch (Exception ignored) {}
+            }
         });
     }
 
@@ -631,6 +654,16 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
         pd.show();
 
         exec.execute(() -> {
+            // FORD agina bind edilmisse gecici olarak kaldir
+            Network oncekiAg = null;
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    oncekiAg = cm.getBoundNetworkForProcess();
+                    if (oncekiAg != null) cm.bindProcessToNetwork(null);
+                }
+            } catch (Exception ignored) {}
+            final Network geriKoy = oncekiAg;
+
             File dosya = new File(getExternalFilesDir(null), "ford-panel-update.apk");
             try {
                 URL url = new URL(GITHUB_APK);
@@ -667,6 +700,13 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
                     Toast.makeText(this, "Güncelleme indirilemedi: " + e.getMessage(),
                             Toast.LENGTH_LONG).show();
                 });
+            } finally {
+                // FORD agini geri bagla
+                try {
+                    if (geriKoy != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        cm.bindProcessToNetwork(geriKoy);
+                    }
+                } catch (Exception ignored) {}
             }
         });
     }
