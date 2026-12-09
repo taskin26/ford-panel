@@ -1339,7 +1339,7 @@ input[type=range].sldr::-webkit-slider-thumb{-webkit-appearance:none;width:17px;
         <div class="s-group">
           <div class="s-row"><div class="sr-l"><span class="sr-ic">🔈</span><div><div class="sr-lbl">Sistem Sesi</div><div class="sr-desc">Komut & yanıt sesi</div></div></div><div class="sldr-wrap"><input type="range" class="sldr" data-key="s_sistem_sesi" min="0" max="100" value="70" oninput="sldrDegis(this)"><span class="sldr-v">70%</span></div></div>
           <div class="s-row"><div class="sr-l"><span class="sr-ic">🎵</span><div><div class="sr-lbl">Müzik Sesi</div><div class="sr-desc">Başlangıç seviyesi</div></div></div><div class="sldr-wrap"><input type="range" class="sldr" data-key="s_muzik_sesi" min="0" max="100" value="55" oninput="sldrDegis(this)"><span class="sldr-v">55%</span></div></div>
-          <div class="s-row"><div class="sr-l"><span class="sr-ic">🎙️</span><div><div class="sr-lbl">Mikrofon Hassasiyeti</div><div class="sr-desc">Yazılım kazancı — mesafe kazandırmaz, gürültüyü de büyütür</div></div></div><div class="sldr-wrap"><input type="range" class="sldr" data-key="s_mikrofon_hassasiyeti" min="0" max="100" value="65" oninput="sldrDegis(this)"><span class="sldr-v">65%</span></div></div>
+          <div class="s-row"><div class="sr-l"><span class="sr-ic">🎙️</span><div><div class="sr-lbl">Mikrofon Hassasiyeti</div><div class="sr-desc">Yazılım kazancı — mesafe kazandırmaz, gürültüyü de büyütür</div></div></div><div class="sldr-wrap"><input type="range" class="sldr" data-key="s_mikrofon_hassasiyeti" min="0" max="100" value="65" oninput="sldrDegis(this)"><span class="sldr-v">65%</span></div><div style="display:flex;align-items:center;gap:6px;margin-top:6px"><button class="s-btn" onclick="mikInce(-1)" style="min-width:42px;font-size:20px;line-height:1">−</button><button class="s-btn" onclick="mikInce(1)" style="min-width:42px;font-size:20px;line-height:1">+</button></div></div>
           <div class="s-row mik-satir"><div class="sr-l"><span class="sr-ic">📊</span><div><div class="sr-lbl">Canlı Seviye</div><div class="sr-desc" id="mikDurum">Konuş, çubuk oynasın</div></div></div><div class="mik-olcer"><div class="mik-iz"><div class="mik-dolu" id="mikDolu"></div><div class="mik-hedef"></div></div><span class="mik-deg" id="mikDeg">0</span></div></div>
           <div class="s-row"><div class="sr-l"><span class="sr-ic">🌊</span><div><div class="sr-lbl">Gürültü Süzme <span class="badge blue" id="gzHz">130 Hz</span></div><div class="sr-desc">Motor/yol uğultusunu keser. <b>−</b> az keser (sesi korur), <b>+</b> çok keser (gürültüyü azaltır).</div></div></div><div style="display:flex;align-items:center;gap:8px"><button class="s-btn" onclick="gzAyar(-10)" style="min-width:46px;font-size:22px;line-height:1">−</button><button class="s-btn" onclick="gzAyar(10)" style="min-width:46px;font-size:22px;line-height:1">+</button><div class="toggle on" id="gzToggle" onclick="gzAcKapa()"><div class="t-track"></div><div class="t-thumb"></div></div></div></div>
           <div class="s-row"><div class="sr-l"><span class="sr-ic">🔄</span><div><div class="sr-lbl">Otomatik Kazanç (AGC)</div><div class="sr-desc">Açıkken mikrofon kendini ayarlar — komutlar net duyulur. Kapalıyken sabit kazanç.</div></div></div><div class="toggle" id="agcToggle" onclick="agcAcKapa()"><div class="t-track"></div><div class="t-thumb"></div></div></div>
@@ -2238,6 +2238,16 @@ function gzAyar(delta){
   gzGonder({fc:cur+delta});
 }
 function gzAcKapa(){ gzGonder({acik: !(window._gzAcik)}); }
+
+/* ══ MİKROFON İNCE AYAR (+/- 1) ══ */
+function mikInce(delta){
+  const sl = document.querySelector('[data-key="s_mikrofon_hassasiyeti"]');
+  if(!sl) return;
+  let v = parseInt(sl.value) + delta;
+  v = Math.max(0, Math.min(100, v));
+  sl.value = v;
+  sldrDegis(sl);
+}
 
 /* ══ AGC (Otomatik Kazanç) ══ */
 function agcAcKapa(){
