@@ -2,7 +2,9 @@ package com.ford.panel;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.speech.RecognizerIntent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.net.ConnectivityManager;
@@ -31,6 +33,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.ArrayList;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -76,6 +80,8 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
 
     private volatile boolean piCanli = false;   // panel su an Pi'den mi yuklu
     private volatile boolean btModu = false;     // kullanici BT sectiyse: WiFi'ye otomatik gecme
+    static final int SPEECH_REQUEST = 7777;
+    static final String NTFY_KONU = "ford_telsiz_6897863910";
 
     // --- OTOMATIK GUNCELLEME (GitHub Releases) ---
     static final String GITHUB_API = "https://api.github.com/repos/taskin26/ford-panel/releases/latest";
@@ -255,6 +261,60 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             dosyaSecGeri.onReceiveValue(sonuc);   // null ise iptal edilmis sayilir
             dosyaSecGeri = null;
         }
+        // --- SESLI MESAJ SONUCU ---
+        if (kod == SPEECH_REQUEST && sonucKodu == RESULT_OK && veri != null) {
+            ArrayList<String> sonuclar = veri.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (sonuclar != null && !sonuclar.isEmpty()) {
+                String metin = sonuclar.get(0);
+                // ntfy'ye gonder (arka planda)
+                exec.execute(() -> {
+                    try {
+                        HttpURLConnection c = (HttpURLConnection)
+                            new URL("https://ntfy.sh/" + NTFY_KONU).openConnection();
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setConnectTimeout(5000);
+                        c.setReadTimeout(5000);
+                        OutputStream os = c.getOutputStream();
+                        os.write(metin.getBytes("UTF-8"));
+                        os.flush(); os.close();
+                        c.getResponseCode();
+                        c.disconnect();
+                        ana.post(() -> Toast.makeText(MainActivity.this,
+                            "Gonderildi: " + metin, Toast.LENGTH_SHORT).show());
+                    } catch (Exception e) {
+                        ana.post(() -> Toast.makeText(MainActivity.this,
+                            "Gonderilemedi: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                    }
+                });
+                // Yerel API'ye de gonder (Pi yakinsa)
+                exec.execute(() -> {
+                    try {
+                        HttpURLConnection c = (HttpURLConnection)
+                            new URL(piBase + "/api/mesaj").openConnection();
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setConnectTimeout(2000);
+                        c.setReadTimeout(2000);
+                        c.setRequestProperty("Content-Type", "application/json");
+                        String json = "{\"metin\":\"" + metin.replace("\"","\\\"") + "\"}";
+                        OutputStream os = c.getOutputStream();
+                        os.write(json.getBytes("UTF-8"));
+                        os.flush(); os.close();
+                        c.getResponseCode();
+                        c.disconnect();
+                    } catch (Exception e) { /* Pi uzaksa normal */ }
+                });
+                // Panel JS'e de bildir
+                ana.post(() -> web.evaluateJavascript(
+                    "(function(){var d=document.getElementById('istTelsizDurum');" +
+                    "var m=document.getElementById('istTelsizMetin');" +
+                    "if(d){d.textContent='Gonderildi!';d.style.color='#00cc66';}" +
+                    "if(m)m.textContent='" + metin.replace("'","\\'") + "';" +
+                    "setTimeout(function(){if(d){d.textContent='Bas ve konus';d.style.color='#8eafc0';}},3000);" +
+                    "})();", null));
+            }
+        }
     }
 
     /**
@@ -345,6 +405,20 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             String c = bt.istek(method, yol, govde);
             if (c == null) ana.post(() -> durumYaz("Bluetooth bagli degil / yanit yok"));
             return c;
+        }
+        /** Panel 🎤 butonundan cagirilir: Android konusma tanima acar. */
+        @JavascriptInterface public void sesliMesaj() {
+            ana.post(() -> {
+                try {
+                    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+                    i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Mesajinizi soyley in...");
+                    startActivityForResult(i, SPEECH_REQUEST);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "Konusma tanima bulunamadi", Toast.LENGTH_SHORT).show();
+                }
+            });
         }
     }
 
