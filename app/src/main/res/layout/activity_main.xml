@@ -29,7 +29,8 @@
             android:backgroundTint="#37474f"
             android:layout_marginEnd="6dp"
             android:paddingLeft="8dp"
-            android:paddingRight="8dp" />
+            android:paddingRight="8dp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/durum"
