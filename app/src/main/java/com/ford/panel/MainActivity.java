@@ -16,6 +16,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import java.util.Locale;
 import android.view.View;
@@ -93,6 +95,8 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
     private volatile boolean ttsHazir = false;
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
     private final Handler ana = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer sr;
+    private volatile boolean srDinliyor = false;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -261,60 +265,7 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             dosyaSecGeri.onReceiveValue(sonuc);   // null ise iptal edilmis sayilir
             dosyaSecGeri = null;
         }
-        // --- SESLI MESAJ SONUCU ---
-        if (kod == SPEECH_REQUEST && sonucKodu == RESULT_OK && veri != null) {
-            ArrayList<String> sonuclar = veri.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (sonuclar != null && !sonuclar.isEmpty()) {
-                String metin = sonuclar.get(0);
-                // ntfy'ye gonder (arka planda)
-                exec.execute(() -> {
-                    try {
-                        HttpURLConnection c = (HttpURLConnection)
-                            new URL("https://ntfy.sh/" + NTFY_KONU).openConnection();
-                        c.setRequestMethod("POST");
-                        c.setDoOutput(true);
-                        c.setConnectTimeout(5000);
-                        c.setReadTimeout(5000);
-                        OutputStream os = c.getOutputStream();
-                        os.write(metin.getBytes("UTF-8"));
-                        os.flush(); os.close();
-                        c.getResponseCode();
-                        c.disconnect();
-                        ana.post(() -> Toast.makeText(MainActivity.this,
-                            "Gonderildi: " + metin, Toast.LENGTH_SHORT).show());
-                    } catch (Exception e) {
-                        ana.post(() -> Toast.makeText(MainActivity.this,
-                            "Gonderilemedi: " + e.getMessage(), Toast.LENGTH_SHORT).show());
-                    }
-                });
-                // Yerel API'ye de gonder (Pi yakinsa)
-                exec.execute(() -> {
-                    try {
-                        HttpURLConnection c = (HttpURLConnection)
-                            new URL(piBase + "/api/mesaj").openConnection();
-                        c.setRequestMethod("POST");
-                        c.setDoOutput(true);
-                        c.setConnectTimeout(2000);
-                        c.setReadTimeout(2000);
-                        c.setRequestProperty("Content-Type", "application/json");
-                        String json = "{\"metin\":\"" + metin.replace("\"","\\\"") + "\"}";
-                        OutputStream os = c.getOutputStream();
-                        os.write(json.getBytes("UTF-8"));
-                        os.flush(); os.close();
-                        c.getResponseCode();
-                        c.disconnect();
-                    } catch (Exception e) { /* Pi uzaksa normal */ }
-                });
-                // Panel JS'e de bildir
-                ana.post(() -> web.evaluateJavascript(
-                    "(function(){var d=document.getElementById('istTelsizDurum');" +
-                    "var m=document.getElementById('istTelsizMetin');" +
-                    "if(d){d.textContent='Gonderildi!';d.style.color='#00cc66';}" +
-                    "if(m)m.textContent='" + metin.replace("'","\\'") + "';" +
-                    "setTimeout(function(){if(d){d.textContent='Bas ve konus';d.style.color='#8eafc0';}},3000);" +
-                    "})();", null));
-            }
-        }
+        // sesli mesaj artik SpeechRecognizer ile yapiliyor (ayri activity yok)
     }
 
     /**
@@ -406,18 +357,92 @@ public class MainActivity extends android.app.Activity implements BtKontrol.Dinl
             if (c == null) ana.post(() -> durumYaz("Bluetooth bagli degil / yanit yok"));
             return c;
         }
-        /** Panel 🎤 butonundan cagirilir: Android konusma tanima acar. */
-        @JavascriptInterface public void sesliMesaj() {
+        /** Panel 🎤 basili tutunca dinlemeye baslar. */
+        @JavascriptInterface public void sesliBasla() {
             ana.post(() -> {
+                if (srDinliyor) return;
                 try {
+                    if (sr == null) sr = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                    sr.setRecognitionListener(new RecognitionListener() {
+                        public void onResults(android.os.Bundle b) {
+                            srDinliyor = false;
+                            ArrayList<String> s = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                            if (s != null && !s.isEmpty()) {
+                                String metin = s.get(0);
+                                // ntfy'ye gonder
+                                exec.execute(() -> {
+                                    try {
+                                        HttpURLConnection c = (HttpURLConnection)
+                                            new URL("https://ntfy.sh/" + NTFY_KONU).openConnection();
+                                        c.setRequestMethod("POST"); c.setDoOutput(true);
+                                        c.setConnectTimeout(5000); c.setReadTimeout(5000);
+                                        OutputStream os = c.getOutputStream();
+                                        os.write(metin.getBytes("UTF-8")); os.flush(); os.close();
+                                        c.getResponseCode(); c.disconnect();
+                                    } catch (Exception e) {}
+                                });
+                                // Pi'ye de gonder
+                                exec.execute(() -> {
+                                    try {
+                                        HttpURLConnection c = (HttpURLConnection)
+                                            new URL(piBase + "/api/mesaj").openConnection();
+                                        c.setRequestMethod("POST"); c.setDoOutput(true);
+                                        c.setConnectTimeout(2000); c.setReadTimeout(2000);
+                                        c.setRequestProperty("Content-Type", "application/json");
+                                        String j = "{\"metin\":\"" + metin.replace("\"","\\\"") + "\"}";
+                                        OutputStream os = c.getOutputStream();
+                                        os.write(j.getBytes("UTF-8")); os.flush(); os.close();
+                                        c.getResponseCode(); c.disconnect();
+                                    } catch (Exception e) {}
+                                });
+                                ana.post(() -> {
+                                    Toast.makeText(MainActivity.this, "Gonderildi: " + metin, Toast.LENGTH_SHORT).show();
+                                    web.evaluateJavascript("(function(){var d=document.getElementById('istTelsizDurum');" +
+                                        "var m=document.getElementById('istTelsizMetin');" +
+                                        "if(d){d.textContent='Gonderildi!';d.style.color='#00cc66';}" +
+                                        "if(m)m.textContent='" + metin.replace("'","\\'") + "';" +
+                                        "setTimeout(function(){if(d){d.textContent='Basili tut ve konus';d.style.color='#8eafc0';}},3000);" +
+                                        "})();", null);
+                                });
+                            }
+                        }
+                        public void onError(int e) { srDinliyor = false; ana.post(() -> web.evaluateJavascript(
+                            "(function(){var d=document.getElementById('istTelsizDurum');if(d){d.textContent='Tekrar deneyin';d.style.color='#ff3333';" +
+                            "setTimeout(function(){d.textContent='Basili tut ve konus';d.style.color='#8eafc0';},2000);}})();", null)); }
+                        public void onReadyForSpeech(android.os.Bundle b) {}
+                        public void onBeginningOfSpeech() {}
+                        public void onRmsChanged(float v) {}
+                        public void onBufferReceived(byte[] buf) {}
+                        public void onEndOfSpeech() { srDinliyor = false; ana.post(() -> web.evaluateJavascript(
+                            "(function(){var d=document.getElementById('istTelsizDurum');if(d){d.textContent='Gonderiliyor...';d.style.color='var(--acc)';}"+
+                            "var b=document.getElementById('istTelsizBtn');if(b){b.style.background='var(--surf)';b.style.color='var(--acc)';b.style.borderColor='var(--acc)';}})();", null)); }
+                        public void onPartialResults(android.os.Bundle b) {
+                            ArrayList<String> p = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                            if (p != null && !p.isEmpty()) {
+                                String t = p.get(0);
+                                ana.post(() -> web.evaluateJavascript("(function(){var m=document.getElementById('istTelsizMetin');if(m)m.textContent='" + t.replace("'","\\'") + "';})();", null));
+                            }
+                        }
+                        public void onEvent(int t, android.os.Bundle b) {}
+                    });
                     Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                     i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
-                    i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Mesajinizi soyley in...");
-                    startActivityForResult(i, SPEECH_REQUEST);
-                } catch (ActivityNotFoundException e) {
-                    Toast.makeText(MainActivity.this, "Konusma tanima bulunamadi", Toast.LENGTH_SHORT).show();
+                    i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                    sr.startListening(i);
+                    srDinliyor = true;
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Mikrofon hatasi", Toast.LENGTH_SHORT).show();
                 }
+            });
+        }
+        /** Panel 🎤 birakilinca dinlemeyi durdurur. */
+        @JavascriptInterface public void sesliBitir() {
+            ana.post(() -> {
+                if (sr != null && srDinliyor) {
+                    try { sr.stopListening(); } catch (Exception e) {}
+                }
+                srDinliyor = false;
             });
         }
     }
